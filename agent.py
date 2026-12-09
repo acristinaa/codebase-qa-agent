@@ -92,15 +92,33 @@ TOOL_FUNCS = {
     "find_definition": find_definition,
 }
 
+RETRIEVAL = os.getenv("RETRIEVAL", "chroma")  # chroma | cognee | both
 
-def call_tool(name, args):
+
+def tools_for(retrieval):
+    """chroma: original behaviour. cognee: search_code is served by Cognee
+    (same tool, different engine — the clean A/B). both: Chroma search_code
+    plus an extra graph_search tool backed by Cognee."""
+    if retrieval == "chroma":
+        return TOOLS, TOOL_FUNCS
+    from cognee_memory import cognee_search, TOOL_SPEC  # optional dependency
+    if retrieval == "cognee":
+        return TOOLS, {**TOOL_FUNCS, "search_code": cognee_search}
+    if retrieval == "both":
+        return TOOLS + [TOOL_SPEC], {**TOOL_FUNCS, "graph_search": cognee_search}
+    raise ValueError(f"unknown RETRIEVAL={retrieval!r} (use chroma, cognee or both)")
+
+
+def call_tool(name, args, funcs=TOOL_FUNCS):
     try:
-        return TOOL_FUNCS[name](**args)
+        return funcs[name](**args)
     except Exception as e:
         return {"error": str(e)}
 
 
-def run_agent(question, max_turns=8, verbose=True):
+def run_agent(question, max_turns=8, verbose=True, retrieval=None, trace=None):
+    """trace: optional list; each tool call name is appended (used by compare.py)."""
+    tools, funcs = tools_for(retrieval or RETRIEVAL)
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": question},
@@ -110,7 +128,7 @@ def run_agent(question, max_turns=8, verbose=True):
         response = client.chat.completions.create(
             model=MODEL,
             messages=messages,
-            tools=TOOLS,
+            tools=tools,
         )
         msg = response.choices[0].message
 
@@ -124,8 +142,10 @@ def run_agent(question, max_turns=8, verbose=True):
             args = json.loads(tool_call.function.arguments)
             if verbose:
                 print(f"[tool call] {name}({args})")
+            if trace is not None:
+                trace.append(name)
 
-            result = call_tool(name, args)
+            result = call_tool(name, args, funcs)
 
             messages.append({
                 "role": "tool",

@@ -1,0 +1,3 @@
+# Optional: Cognee retrieval backend (cognee_memory.py, compare.py)
+-r requirements.txt
+cognee==1.6.12

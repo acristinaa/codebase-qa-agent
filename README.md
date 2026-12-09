@@ -58,3 +58,22 @@ Then ask questions:
 ```bash
 python cli.py
 ```
+## Experiment: Cognee as a retrieval backend
+
+Optional, on branch `feature/cognee-retrieval`. Tests whether [Cognee](https://www.cognee.ai/)'s
+knowledge graph retrieves code better than the Chroma index. The default agent is unchanged.
+
+```bash
+pip install -r requirements-cognee.txt
+python ingest.py && python embed.py      # as before
+python cognee_memory.py build            # builds the graph in ./.cognee (LLM calls, costs tokens)
+
+RETRIEVAL=cognee python cli.py           # search_code served by Cognee instead of Chroma
+RETRIEVAL=both   python cli.py           # Chroma search_code + extra graph_search tool
+
+python compare.py --n 30 --agent-questions 5   # A/B report in results/compare.md
+```
+
+`compare.py` needs no hand-written questions: retrieval queries come from docstrings, and
+"what would break" ground truth comes from grepping the target repo. Cognee reads
+`LLM_API_KEY`; if it is unset, `OPENAI_API_KEY` is used.

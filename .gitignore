@@ -9,3 +9,5 @@ chroma_db/
 target_repo/
 chunks.json
 
+.cognee/
+results/
