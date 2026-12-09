@@ -71,9 +71,28 @@ async def _build():
     print(f"Done. Graph stored in {DATA_DIR}")
 
 
+def _text(x):
+    """Flatten whatever Cognee returns (dicts, objects, lists) into plain text.
+    str() on a dict would escape newlines, so unpack it instead."""
+    if isinstance(x, str):
+        return x
+    if isinstance(x, dict):
+        for key in ("search_result", "text"):
+            if key in x:
+                return _text(x[key])
+        return "\n".join(_text(v) for v in x.values())
+    if isinstance(x, (list, tuple)):
+        return "\n".join(_text(i) for i in x)
+    if hasattr(x, "search_result"):
+        return _text(x.search_result)
+    return str(x)
+
+
 def cognee_search(query, k=5, mode="graph"):
     """Return Cognee's retrieved context only (no Cognee-generated answer),
-    so the agent's own model does the reasoning, same as with Chroma."""
+    so the agent's own model does the reasoning, same as with Chroma.
+    Not truncated here: Cognee packs all retrieved nodes into one result,
+    so cutting it would drop most of them (agent.py caps tool output anyway)."""
     query_type = SearchType.GRAPH_COMPLETION if mode == "graph" else SearchType.CHUNKS
     results = _run(cognee.search(
         query_text=query,
@@ -82,7 +101,7 @@ def cognee_search(query, k=5, mode="graph"):
         top_k=k,
         only_context=True,
     ))
-    return [{"context": str(getattr(r, "search_result", r))[:3000]} for r in results]
+    return [{"context": _text(r)} for r in results]
 
 
 TOOL_SPEC = {
